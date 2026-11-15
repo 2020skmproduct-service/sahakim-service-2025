@@ -404,10 +404,10 @@ async function startServer() {
   async function dispatchLineNotification(
     message: string,
     targetId?: string,
-    channelToken?: string
+    _channelToken?: string
   ) {
-    // Staging notifications remain disabled until an explicit test is authorized.
-    if (process.env.LINE_NOTIFICATIONS_ENABLED === 'false') {
+    // Fail closed: never broadcast and never infer recipients from captured group IDs.
+    if (process.env.LINE_NOTIFICATIONS_ENABLED !== 'true') {
       console.log('[LINE] Notification dispatch disabled for this environment.');
       return {
         status: 'disabled',
@@ -416,132 +416,88 @@ async function startServer() {
         pushedTo: []
       };
     }
-    const cfg = loadLineConfig();
-    const cleanProvidedTarget =
-      targetId && String(targetId).trim() !== 'BROADCAST' ? String(targetId).trim() : '';
 
-    if (cleanProvidedTarget) {
-      if (cleanProvidedTarget.startsWith('C') && !cfg.groupIds.includes(cleanProvidedTarget)) {
-        cfg.groupIds.unshift(cleanProvidedTarget);
-      }
-      if (cfg.targetId !== cleanProvidedTarget) {
-        cfg.targetId = cleanProvidedTarget;
-        cfg.updatedAt = new Date().toISOString();
-        saveLineConfig(cfg);
-      }
+    const explicitTarget = typeof targetId === 'string' ? targetId.trim() : '';
+    if (!explicitTarget || explicitTarget.toUpperCase() === 'BROADCAST') {
+      console.warn('[LINE] Notification skipped: an explicit recipient is required.');
+      return {
+        status: 'missing_target',
+        message: 'ต้องระบุ LINE User ID หรือ Group ID ของผู้รับอย่างชัดเจน',
+        targetId: 'NONE',
+        pushedTo: []
+      };
+    }
+    if (!/^[CUR][A-Za-z0-9_-]+$/.test(explicitTarget)) {
+      return {
+        status: 'invalid_target',
+        message: 'รูปแบบ LINE recipient ID ไม่ถูกต้อง',
+        targetId: 'NONE',
+        pushedTo: []
+      };
     }
 
-    // Check if LINE Monthly Limit was already hit recently
     if (Date.now() < lineMonthlyQuotaExceededUntil) {
       console.warn('[LINE API] Monthly quota limit active (429). Notification skipped gracefully.');
       return {
         status: 'quota_exceeded',
         quotaExceeded: true,
-        message: 'โควต้าส่งข้อความ LINE รายเดือนเต็มแล้ว (You have reached your monthly limit - 429)',
-        targetId: cleanProvidedTarget || 'NONE',
+        message: 'โควต้าส่งข้อความ LINE รายเดือนเต็มแล้ว (429)',
+        targetId: 'NONE',
         pushedTo: []
       };
     }
 
-    const accessToken = await getValidLineAccessToken(channelToken);
-
-    const pushTargets = Array.from(
-      new Set(
-        [...cfg.groupIds, cleanProvidedTarget, cfg.targetId].filter((id) =>
-          Boolean(id && id !== 'BROADCAST')
-        )
-      )
-    );
-
-    const pushedTo: string[] = [];
-    let quotaHit = false;
-    let lastError = '';
-
-    // Only send targeted push if targets exist; only broadcast if explicitly requested or no specific target
-    if (pushTargets.length > 0) {
-      await Promise.allSettled(
-        pushTargets.map(async (toId) => {
-          try {
-            const pushRes = await fetch('https://api.line.me/v2/bot/message/push', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${accessToken}`
-              },
-              body: JSON.stringify({
-                to: toId,
-                messages: [{ type: 'text', text: String(message) }]
-              })
-            });
-            if (pushRes.ok) {
-              pushedTo.push(toId);
-            } else {
-              const body = await pushRes.text();
-              if (pushRes.status === 429 || body.includes('monthly limit')) {
-                quotaHit = true;
-              }
-              lastError = body;
-            }
-          } catch (err: unknown) {
-            lastError = err instanceof Error ? err.message : String(err);
-          }
+    const accessToken = await getValidLineAccessToken();
+    try {
+      const pushRes = await fetch('https://api.line.me/v2/bot/message/push', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({
+          to: explicitTarget,
+          messages: [{ type: 'text', text: String(message) }]
         })
-      );
-    } else if (targetId === 'BROADCAST' || !cleanProvidedTarget) {
-      try {
-        const bcRes = await fetch('https://api.line.me/v2/bot/message/broadcast', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${accessToken}`
-          },
-          body: JSON.stringify({
-            messages: [{ type: 'text', text: String(message) }]
-          })
-        });
-        if (bcRes.ok) {
-          pushedTo.push('BROADCAST');
-        } else {
-          const body = await bcRes.text();
-          if (bcRes.status === 429 || body.includes('monthly limit')) {
-            quotaHit = true;
-          }
-          lastError = body;
-        }
-      } catch (err: unknown) {
-        lastError = err instanceof Error ? err.message : String(err);
+      });
+
+      if (pushRes.ok) {
+        return {
+          status: 'ok',
+          mode: explicitTarget.startsWith('C') ? 'group' : explicitTarget.startsWith('R') ? 'room' : 'user',
+          targetId: explicitTarget,
+          pushedTo: [explicitTarget]
+        };
       }
-    }
 
-    if (quotaHit) {
-      lineMonthlyQuotaExceededUntil = Date.now() + 15 * 60 * 1000;
-      console.warn('[LINE API] Monthly limit reached (429): You have reached your monthly limit.');
-      return {
-        status: 'quota_exceeded',
-        quotaExceeded: true,
-        message: 'โควต้าส่งข้อความ LINE รายเดือนเต็มแล้ว (You have reached your monthly limit)',
-        targetId: cleanProvidedTarget || 'NONE',
-        pushedTo: []
-      };
-    }
-
-    if (pushedTo.length === 0 && lastError) {
-      console.warn('[LINE API] Send push warning:', lastError);
+      const body = await pushRes.text();
+      if (pushRes.status === 429 || body.includes('monthly limit')) {
+        lineMonthlyQuotaExceededUntil = Date.now() + 15 * 60 * 1000;
+        return {
+          status: 'quota_exceeded',
+          quotaExceeded: true,
+          message: 'โควต้าส่งข้อความ LINE รายเดือนเต็มแล้ว (429)',
+          targetId: 'NONE',
+          pushedTo: []
+        };
+      }
+      console.warn('[LINE API] Targeted push failed:', pushRes.status, body);
       return {
         status: 'error',
-        error: lastError,
-        targetId: cleanProvidedTarget || 'NONE',
+        error: `LINE push failed (${pushRes.status})`,
+        targetId: 'NONE',
+        pushedTo: []
+      };
+    } catch (err: unknown) {
+      const messageText = err instanceof Error ? err.message : String(err);
+      console.warn('[LINE API] Targeted push exception:', messageText);
+      return {
+        status: 'error',
+        error: messageText,
+        targetId: 'NONE',
         pushedTo: []
       };
     }
-
-    const pushedGroup = pushedTo.find((id) => id.startsWith('C') || id.startsWith('R'));
-    return {
-      status: 'ok',
-      mode: pushedGroup ? 'group' : pushedTo.length > 0 ? 'push' : 'none',
-      targetId: pushedGroup || pushedTo[0] || 'NONE',
-      pushedTo
-    };
   }
 
   // LINE Webhook verification & event receiver (captures Group ID / User ID automatically)
