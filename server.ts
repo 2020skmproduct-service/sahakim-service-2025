@@ -406,6 +406,16 @@ async function startServer() {
     targetId?: string,
     channelToken?: string
   ) {
+    // Staging notifications remain disabled until an explicit test is authorized.
+    if (process.env.LINE_NOTIFICATIONS_ENABLED === 'false') {
+      console.log('[LINE] Notification dispatch disabled for this environment.');
+      return {
+        status: 'disabled',
+        message: 'LINE notifications are disabled for this environment.',
+        targetId: 'NONE',
+        pushedTo: []
+      };
+    }
     const cfg = loadLineConfig();
     const cleanProvidedTarget =
       targetId && String(targetId).trim() !== 'BROADCAST' ? String(targetId).trim() : '';
