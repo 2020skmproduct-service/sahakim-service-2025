@@ -589,6 +589,8 @@ interface NewEquipmentDraft {
   brand: string;
   customBrand: string;
   model: string;
+  capacity: string;
+  pressureTankSize: string;
   tag: string;
   symptom: string;
   detail: string;
@@ -1071,7 +1073,7 @@ export function App() {
   const formatTicketLineMessage = (t: ServiceTicket, eventHeading?: string) => {
     const portalUrl = 'https://2020skmproduct-service.github.io/sahakim-service-portal/';
     const eqSummary = (t.equipmentList || [])
-      .map((eq) => `${eq.type} (${eq.brand} ${eq.model || '-'}) อาการ: ${eq.symptom}`)
+      .map((eq) => `${eq.type} (${eq.brand} ${eq.model || '-'})${eq.capacity ? ` | Capacity: ${eq.capacity}` : ''}${eq.pressureTankSize ? ` | Tank: ${eq.pressureTankSize}` : ''} อาการ: ${eq.symptom}`)
       .join(', ');
     const costInfo = getTicketCostSummary(t);
     const partsList: string[] = [];
@@ -2336,6 +2338,8 @@ export function App() {
       tag: '',
       symptom: '',
       detail: '',
+      capacity: '',
+      pressureTankSize: '',
       beforePhotos: [],
       afterPhotos: []
     }
@@ -3405,6 +3409,8 @@ export function App() {
         type: finalType,
         brand: finalBrand,
         model: eq.model.trim() || '-',
+        capacity: eq.capacity.trim(),
+        pressureTankSize: eq.pressureTankSize.trim(),
         tag: eq.tag.trim() || 'N/A',
         symptom: eq.symptom.trim(),
         detail: eq.detail.trim(),
@@ -3470,7 +3476,9 @@ export function App() {
         model: '',
         tag: '',
         symptom: '',
-        detail: ''
+        detail: '',
+        capacity: '',
+        pressureTankSize: '',
       }
     ]);
     setNewDocNo('');
@@ -5264,7 +5272,9 @@ export function App() {
                               model: '',
                               tag: '',
                               symptom: '',
-                              detail: ''
+                              detail: '',
+                              capacity: '',
+                              pressureTankSize: '',
                             }
                           ])
                         }
@@ -5472,6 +5482,23 @@ export function App() {
                                   placeholder="เช่น ค่ากระแสที่วัดได้ แรงดันน้ำ หรือสภาวะแวดล้อม"
                                   className="w-full border border-slate-300 rounded-lg p-2 bg-white"
                                 />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Capacity / อัตราการไหล</label>
+                                <input type="text" value={eq.capacity} onChange={(e) => {
+                                  const val = e.target.value;
+                                  setTempEquipmentList((prev) => prev.map((item, i) => i === index ? { ...item, capacity: val } : item));
+                                }} placeholder="เช่น 12.5 m³/hr @ 20 m" className="w-full border border-slate-300 rounded-lg p-2 bg-white" />
+                              </div>
+                              <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Pressure Diaphragm Tank / ขนาดถังแรงดัน</label>
+                                <input type="text" value={eq.pressureTankSize} onChange={(e) => {
+                                  const val = e.target.value;
+                                  setTempEquipmentList((prev) => prev.map((item, i) => i === index ? { ...item, pressureTankSize: val } : item));
+                                }} placeholder="เช่น 750 L" className="w-full border border-slate-300 rounded-lg p-2 bg-white" />
                               </div>
                             </div>
 
@@ -6389,7 +6416,9 @@ export function App() {
                               model: '',
                               tag: '',
                               symptom: '',
-                              detail: ''
+                              detail: '',
+                              capacity: '',
+                              pressureTankSize: '',
                             }
                           ])
                         }
@@ -8154,6 +8183,13 @@ export function App() {
                         <span className="font-semibold">อาการเสียที่แจ้ง:</span> {eq.symptom}{' '}
                         {eq.detail ? `(${eq.detail})` : ''}
                       </p>
+                      {(eq.capacity || eq.pressureTankSize) && (
+                        <p className="text-slate-700">
+                          {eq.capacity ? <><span className="font-semibold">Capacity:</span> {eq.capacity}</> : null}
+                          {eq.capacity && eq.pressureTankSize ? ' | ' : ''}
+                          {eq.pressureTankSize ? <><span className="font-semibold">Pressure Diaphragm Tank:</span> {eq.pressureTankSize}</> : null}
+                        </p>
+                      )}
                     </div>
 
                     {/* Problem Analysis */}
@@ -9581,6 +9617,8 @@ export function App() {
                           tag: `EQ-0${editingTicket.equipmentList.length + 1}`,
                           symptom: 'ตรวจพบอาการเพิ่มเติมหน้างาน',
                           detail: '',
+                          capacity: '',
+                          pressureTankSize: '',
                           beforePhotos: [DEFAULT_BEFORE_IMAGE],
                           afterPhotos: [],
                           analysis: '',

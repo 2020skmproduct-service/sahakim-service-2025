@@ -43,6 +43,8 @@ export interface EquipmentItem {
   type: string;
   brand: string;
   model: string;
+  capacity?: string;
+  pressureTankSize?: string;
   tag?: string;
   symptom: string;
   detail?: string;
