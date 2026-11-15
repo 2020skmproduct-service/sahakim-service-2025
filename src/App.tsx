@@ -93,6 +93,7 @@ export const DEFAULT_EQUIPMENT_MASTERS = [
   'TRANSFER PUMP',
   'BLOWER',
   'FIRE PUMP',
+  'JOCKEY PUMP',
   'GEN SET',
   'SEWAGE',
   'EJECTOR',
@@ -131,6 +132,20 @@ export const CHECKLIST_TEMPLATES: Record<string, string[]> = {
     'Mechanical Seal / Gland Packing Leakage & Flushing Line Check',
     'Suction & Discharge Pressure Gauge (NPSHa vs NPSHr / Cavitation Check)',
     'Impeller Wear Ring Clearance & Bearing Temperature Check'
+  ],
+  'FIRE PUMP': [
+    'Fire Pump Controller, Power Supply & Alarm Circuit Inspection',
+    'Suction/Discharge Valve Position, Pressure Gauge & Piping Inspection',
+    'Electric Motor or Diesel Engine Driver Readiness Check',
+    'Automatic and Manual Start/Stop Function Test',
+    'Churn Test, Flow Test and Pressure Recording per Approved Procedure'
+  ],
+  'JOCKEY PUMP': [
+    'Pressure Switch / Transducer and Controller Setting Verification',
+    'Cut-in / Cut-out Pressure Setting per Approved Design',
+    'Automatic Start on System Pressure Drop Test',
+    'Automatic Stop and Pressure Recovery Function Test',
+    'Leakage, Motor Current, Vibration and Running Condition Inspection'
   ],
   BLOWER: [
     'V-Belt Tension & Sheave Pulley Alignment Check',
@@ -186,6 +201,72 @@ export const CHECKLIST_TEMPLATES: Record<string, string[]> = {
   ]
 };
 
+
+export const COMMISSIONING_CHECKLIST_TEMPLATES: Record<string, string[]> = {
+  MOTOR: [
+    'Verify Nameplate, Supply Voltage, Phase Sequence and Earthing',
+    'Verify Mechanical Installation, Coupling Alignment and Guarding',
+    'Measure Insulation Resistance and Record Test Voltage',
+    'Verify Rotation Direction and No-Load Running Current',
+    'Record Running Voltage, Current, Vibration and Temperature',
+    'Verify Protection Devices, Interlocks and Functional Test'
+  ],
+  PUMP: [
+    'Verify Foundation, Anchor Bolts, Alignment and Coupling Guard',
+    'Verify Suction/Discharge Piping, Valve Position and Pipe Support',
+    'Verify Priming, Venting, Seal Flush and Leakage Condition',
+    'Verify Rotation Direction and Initial Start-up Condition',
+    'Record Suction Pressure, Discharge Pressure and Flow Rate',
+    'Record Motor Voltage, Current, Vibration and Bearing Temperature',
+    'Verify Operation at Required Duty Point and Record Test Duration'
+  ],
+  BLOWER: [
+    'Verify Foundation, Alignment, Belt Tension and Guarding',
+    'Verify Inlet Filter, Discharge Piping and Relief/Safety Devices',
+    'Verify Lubrication, Oil Level and Rotation Direction',
+    'Record Discharge Pressure, Air Flow and Motor Current',
+    'Record Vibration, Bearing Temperature and Running Noise',
+    'Verify Operation at Required Duty Point and Record Test Duration'
+  ],
+  'GEN SET': [
+    'Verify Engine, Alternator, Battery, Fuel and Cooling System Readiness',
+    'Verify Earthing, Output Wiring, Breaker and Protection Settings',
+    'Verify Manual Start, Auto Start and Emergency Stop',
+    'Record Output Voltage, Frequency, Current and Power',
+    'Verify ATS Transfer / Return Sequence where applicable',
+    'Record Load Test Result, Running Temperature and Test Duration'
+  ],
+  'FIRE PUMP': [
+    'Verify Pump Set, Driver, Controller and Approved Installation',
+    'Verify Suction Supply, Valve Position, Discharge Piping and Gauges',
+    'Verify Power Supply / Diesel Fuel, Battery and Earthing Readiness',
+    'Verify Automatic Start Signal, Manual Start and Alarm Indications',
+    'Perform Churn / No-flow Test and Record Pressure',
+    'Perform Flow Test at specified test points and record Flow / Pressure',
+    'Verify operation and record results against approved design and applicable fire code'
+  ],
+  'JOCKEY PUMP': [
+    'Verify Jockey Pump, Motor, Controller and Piping Installation',
+    'Verify Pressure Sensor / Switch and Approved Set Points',
+    'Record System Pressure before test and pressure drop trigger',
+    'Verify Automatic Start at approved cut-in pressure',
+    'Verify Pressure Recovery and Automatic Stop at approved cut-out pressure',
+    'Verify no unintended start/stop cycling and record motor current',
+    'Verify coordination with Main Fire Pump start sequence per approved design'
+  ]
+};
+
+export function getCommissioningChecklistForType(type: string): string[] {
+  const upper = (type || '').toUpperCase();
+  if (upper.includes('JOCKEY')) return [...COMMISSIONING_CHECKLIST_TEMPLATES['JOCKEY PUMP']];
+  if (upper.includes('FIRE')) return [...COMMISSIONING_CHECKLIST_TEMPLATES['FIRE PUMP']];
+  if (upper.includes('MOTOR')) return [...COMMISSIONING_CHECKLIST_TEMPLATES.MOTOR];
+  if (upper.includes('BLOWER')) return [...COMMISSIONING_CHECKLIST_TEMPLATES.BLOWER];
+  if (upper.includes('GEN SET') || upper.includes('GENSET')) return [...COMMISSIONING_CHECKLIST_TEMPLATES['GEN SET']];
+  if (upper.includes('PUMP') || upper.includes('ปั๊ม')) return [...COMMISSIONING_CHECKLIST_TEMPLATES.PUMP];
+  return [];
+}
+
 export function getChecklistForType(
   type: string,
   templates: Record<string, string[]> = CHECKLIST_TEMPLATES
@@ -200,6 +281,8 @@ export function getChecklistForType(
     return [...(templates.LIGHTING || CHECKLIST_TEMPLATES.LIGHTING)];
   }
   if (templates[upper]) return [...templates[upper]];
+  if (upper.includes('FIRE') && templates['FIRE PUMP']) return [...templates['FIRE PUMP']];
+  if (upper.includes('JOCKEY') && templates['JOCKEY PUMP']) return [...templates['JOCKEY PUMP']];
   if (upper.includes('MOTOR') && templates.MOTOR) return [...templates.MOTOR];
   if (upper.includes('BLOWER') && templates.BLOWER) return [...templates.BLOWER];
   if ((upper.includes('GEN SET') || upper.includes('GENSET')) && templates['GEN SET'])
@@ -358,9 +441,14 @@ export function enrichChecklistItem(chk: ChecklistItem): ChecklistItem {
 
 export function buildDefaultChecklistItems(
   type: string,
-  templates: Record<string, string[]> = CHECKLIST_TEMPLATES
+  templates: Record<string, string[]> = CHECKLIST_TEMPLATES,
+  serviceType = ''
 ): ChecklistItem[] {
-  return getChecklistForType(type, templates).map((item) => {
+  const isCommissioning = /commissioning|test run|fire pump test|jockey pump test|คอมมิชชั่น|เทสรัน|ทดสอบระบบ/i.test(serviceType);
+  const checklistItems = isCommissioning
+    ? getCommissioningChecklistForType(type)
+    : getChecklistForType(type, templates);
+  return checklistItems.map((item) => {
     const meta = getChecklistMetaForTitle(item);
     return {
       item,
@@ -3425,7 +3513,7 @@ export function App() {
         correctiveAction: '',
         parts: [],
         partsApproved: false,
-        checklistResults: buildDefaultChecklistItems(finalType, masterChecklists)
+        checklistResults: buildDefaultChecklistItems(finalType, masterChecklists, newServiceType)
       };
     });
 
@@ -3504,7 +3592,7 @@ export function App() {
     const cloned: ServiceTicket = JSON.parse(JSON.stringify(ticket));
     cloned.equipmentList.forEach((eq) => {
       if (!eq.checklistResults || eq.checklistResults.length === 0) {
-        eq.checklistResults = buildDefaultChecklistItems(eq.type, masterChecklists);
+        eq.checklistResults = buildDefaultChecklistItems(eq.type, masterChecklists, ticket.serviceType);
       } else {
         eq.checklistResults = eq.checklistResults.map((chk) => enrichChecklistItem(chk));
       }
@@ -5162,6 +5250,8 @@ export function App() {
                         <option>งานตรวจเช็ค</option>
                         <option>คอมมิชชั่นนิ่ง (Commissioning)</option>
                         <option>เทสรัน (Test Run)</option>
+                        <option>ทดสอบระบบ Fire Pump (Fire Pump Test)</option>
+                        <option>ทดสอบ Jockey Pump (Jockey Pump Test)</option>
                         <option>PM (Preventive Maintenance)</option>
                       </select>
                     </div>
@@ -6353,6 +6443,8 @@ export function App() {
                         <option>งานตรวจเช็ค</option>
                         <option>คอมมิชชั่นนิ่ง (Commissioning)</option>
                         <option>เทสรัน (Test Run)</option>
+                        <option>ทดสอบระบบ Fire Pump (Fire Pump Test)</option>
+                        <option>ทดสอบ Jockey Pump (Jockey Pump Test)</option>
                         <option>PM (Preventive Maintenance)</option>
                       </select>
                     </div>
@@ -9630,7 +9722,7 @@ export function App() {
                           correctiveAction: '',
                           parts: [],
                           partsApproved: false,
-                          checklistResults: buildDefaultChecklistItems(nextType, masterChecklists)
+                          checklistResults: buildDefaultChecklistItems(nextType, masterChecklists, editingTicket.serviceType)
                         }
                       ]
                     });
@@ -9801,7 +9893,7 @@ export function App() {
                                 updated[idx] = {
                                   ...eq,
                                   type: val,
-                                  checklistResults: buildDefaultChecklistItems(val, masterChecklists)
+                                  checklistResults: buildDefaultChecklistItems(val, masterChecklists, editingTicket.serviceType)
                                 };
                                 setEditingTicket({ ...editingTicket, equipmentList: updated });
                               }}
@@ -10125,7 +10217,7 @@ export function App() {
                               const updated = [...editingTicket.equipmentList];
                               updated[idx] = {
                                 ...eq,
-                                checklistResults: buildDefaultChecklistItems(eq.type, masterChecklists)
+                                checklistResults: buildDefaultChecklistItems(eq.type, masterChecklists, editingTicket.serviceType)
                               };
                               setEditingTicket({ ...editingTicket, equipmentList: updated });
                               showToast(
